@@ -168,6 +168,7 @@ const VIDEO_RESOLUTION_OPTIONS: {
     "3:4": { width: 480, height: 640 },
     "16:9": { width: 854, height: 480 },
     "9:16": { width: 480, height: 854 },
+    "21:9": { width: 1120, height: 480 },
   },
   "720p": {
     "1:1": { width: 720, height: 720 },
@@ -175,6 +176,7 @@ const VIDEO_RESOLUTION_OPTIONS: {
     "3:4": { width: 720, height: 960 },
     "16:9": { width: 1280, height: 720 },
     "9:16": { width: 720, height: 1280 },
+    "21:9": { width: 1680, height: 720 },
   },
   "1080p": {
     "1:1": { width: 1080, height: 1080 },
@@ -182,6 +184,7 @@ const VIDEO_RESOLUTION_OPTIONS: {
     "3:4": { width: 1080, height: 1440 },
     "16:9": { width: 1920, height: 1080 },
     "9:16": { width: 1080, height: 1920 },
+    "21:9": { width: 2520, height: 1080 },
   },
 };
 
