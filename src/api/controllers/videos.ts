@@ -69,6 +69,19 @@ const INTERNATIONAL_SEEDANCE_BENEFIT_TYPE_MAP: Record<string, string> = {
   "seedance-2.0-fast": "seedance_20_fast_720p_output",
 };
 
+// 国际版 benefit_type 按分辨率变体（720p/1080p/4k），基于 720p 基础值替换
+// 注意：4K 仅 Seedance 2.0 Pro（Dreamina Seedance 2.0）支持，fast/mini 不支持（否则报错误码 2060）
+function getInternationalSeedanceBenefitType(_model: string, resolution: string = "720p"): string {
+  const base = INTERNATIONAL_SEEDANCE_BENEFIT_TYPE_MAP[_model];
+  if (!base) return base;
+  const res = String(resolution || "720p").toLowerCase();
+  if (res === "4k" && !base.includes("_pro_")) {
+    throw new APIException(EX.API_REQUEST_FAILED, "4K 仅支持 seedance-2.0-pro（Dreamina Seedance 2.0）；fast/mini 模型不支持 4K，请改用 720p/1080p 或切换到 seedance-2.0-pro");
+  }
+  if (res === "720p") return base;
+  return base.replace("_720p_", `_${res}_`);
+}
+
 // 判断是否为 Seedance 模型
 export function isSeedanceModel(model: string): boolean {
   return model.startsWith("seedance-") || model.startsWith("jimeng-video-seedance-");
@@ -182,6 +195,13 @@ const VIDEO_RESOLUTION_OPTIONS: {
     "3:4": { width: 1080, height: 1440 },
     "16:9": { width: 1920, height: 1080 },
     "9:16": { width: 1080, height: 1920 },
+  },
+  "4k": {
+    "1:1": { width: 2160, height: 2160 },
+    "4:3": { width: 2880, height: 2160 },
+    "3:4": { width: 2160, height: 2880 },
+    "16:9": { width: 3840, height: 2160 },
+    "9:16": { width: 2160, height: 3840 },
   },
 };
 
@@ -2437,6 +2457,7 @@ export async function generateInternationalSeedanceVideo(
               video_mode: 2,
               fps: 24,
               duration_ms: actualDuration * 1000,
+              resolution: resolution,
               idip_meta_list: [],
               unified_edit_input: {
                 type: "",
@@ -2477,13 +2498,13 @@ export async function generateInternationalSeedanceVideo(
       root_model: model,
       workspace_id: 0,
       m_video_commerce_info: {
-        benefit_type: INTERNATIONAL_SEEDANCE_BENEFIT_TYPE_MAP[_model],
+        benefit_type: getInternationalSeedanceBenefitType(_model, resolution),
         resource_id: "generate_video",
         resource_id_type: "str",
         resource_sub_type: "aigc",
       },
       m_video_commerce_info_list: [{
-        benefit_type: INTERNATIONAL_SEEDANCE_BENEFIT_TYPE_MAP[_model],
+        benefit_type: getInternationalSeedanceBenefitType(_model, resolution),
         resource_id: "generate_video",
         resource_id_type: "str",
         resource_sub_type: "aigc",
@@ -2634,12 +2655,12 @@ async function _generateInternationalSeedanceVideoWithHistoryId(
 
   const draftContent = JSON.stringify({
     type: "draft", id: util.uuid(), min_version: "3.3.9", min_features: ["AIGC_Video_UnifiedEdit"], is_from_tsn: true, version: "3.3.12", main_component_id: componentId,
-    component_list: [{ type: "video_base_component", id: componentId, min_version: "1.0.0", aigc_mode: "workbench", metadata: { type: "", id: util.uuid(), created_platform: 3, created_platform_version: "", created_time_in_ms: String(Date.now()), created_did: "" }, generate_type: "gen_video", abilities: { type: "", id: util.uuid(), gen_video: { type: "", id: util.uuid(), text_to_video_params: { type: "", id: util.uuid(), video_gen_inputs: [{ type: "", id: util.uuid(), min_version: "3.3.9", prompt: "", video_mode: 2, fps: 24, duration_ms: actualDuration * 1000, idip_meta_list: [], unified_edit_input: { type: "", id: util.uuid(), material_list: materialList, meta_list } }], video_aspect_ratio: ratio, seed, model_req_key: model, priority: 0 }, video_task_extra: metricsExtra } }, process_type: 1 }],
+    component_list: [{ type: "video_base_component", id: componentId, min_version: "1.0.0", aigc_mode: "workbench", metadata: { type: "", id: util.uuid(), created_platform: 3, created_platform_version: "", created_time_in_ms: String(Date.now()), created_did: "" }, generate_type: "gen_video", abilities: { type: "", id: util.uuid(), gen_video: { type: "", id: util.uuid(), text_to_video_params: { type: "", id: util.uuid(), video_gen_inputs: [{ type: "", id: util.uuid(), min_version: "3.3.9", prompt: "", video_mode: 2, fps: 24, duration_ms: actualDuration * 1000, resolution: resolution, idip_meta_list: [], unified_edit_input: { type: "", id: util.uuid(), material_list: materialList, meta_list } }], video_aspect_ratio: ratio, seed, model_req_key: model, priority: 0 }, video_task_extra: metricsExtra } }, process_type: 1 }],
   });
 
   const generateBody = {
     submit_id: submitId,
-    extend: { root_model: model, workspace_id: 0, m_video_commerce_info: { benefit_type: INTERNATIONAL_SEEDANCE_BENEFIT_TYPE_MAP[_model], resource_id: "generate_video", resource_id_type: "str", resource_sub_type: "aigc" }, m_video_commerce_info_list: [{ benefit_type: INTERNATIONAL_SEEDANCE_BENEFIT_TYPE_MAP[_model], resource_id: "generate_video", resource_id_type: "str", resource_sub_type: "aigc" }] },
+    extend: { root_model: model, workspace_id: 0, m_video_commerce_info: { benefit_type: getInternationalSeedanceBenefitType(_model, resolution), resource_id: "generate_video", resource_id_type: "str", resource_sub_type: "aigc" }, m_video_commerce_info_list: [{ benefit_type: getInternationalSeedanceBenefitType(_model, resolution), resource_id: "generate_video", resource_id_type: "str", resource_sub_type: "aigc" }] },
     metrics_extra: metricsExtra,
     draft_content: draftContent,
     http_common_info: { aid: assistantId },
