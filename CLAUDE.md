@@ -132,7 +132,9 @@ src/
 #### 图像模型
 | 用户模型名 | 内部模型名 | Draft 版本 | 说明 |
 |-----------|-----------|-----------|------|
-| `jimeng-5.0` | `high_aes_general_v50` | 3.3.9 | 5.0 正式版（原 jimeng-5.0-preview），最新模型 |
+| `jimeng-5.0-pro` | `high_aes_general_v50p_large` | 3.3.9 | Seedream 5.0 Pro（2026-07 全球上线），本 fork 新增，已在国际 sg- token 验证 |
+| `jimeng-gpt-image` | `dreamina_lib_img_20260423` | 3.3.9 | GPT Image（Dreamina 外部库模型，OpenAI），本 fork 新增，2 积分/图 |
+| `jimeng-5.0` | `high_aes_general_v50` | 3.3.9 | 5.0 正式版（原 jimeng-5.0-preview） |
 | `jimeng-4.6` | `high_aes_general_v42` | 3.3.9 | 推荐使用 |
 | `jimeng-4.5` | `high_aes_general_v40l` | 3.3.4 | 高质量模型 |
 | `jimeng-4.1` | `high_aes_general_v41` | 3.3.4 | 高质量模型 |
@@ -396,3 +398,23 @@ curl -X POST http://localhost:8000/token/check \
 | `seedance-2.0-pro` | `dreamina_seedance_40_pro` | `seedance_20_pro_720p_output` |
 | `jimeng-video-seedance-2.0-fast` | `dreamina_seedance_40` | `seedance_20_fast_720p_output` |
 | `jimeng-video-seedance-2.0` | `dreamina_seedance_40_pro` | `seedance_20_pro_720p_output` |
+
+
+## Fork additions: Seedream 5.0 Pro + GPT Image (2026-07-09)
+
+**Dreamina Seedream 5.0 Pro** launched globally (2026-07, subscribers in SEA / Middle East / Africa / Europe / South America). Marketing highlights: precision editing with markups/brushes/arrows/text notes, premium ad-campaign aesthetics, lifelike storytelling realism, professional layout/design text structuring, and native multilingual prompting + in-image text (English, Spanish, Portuguese, German, and more).
+
+Both models were reverse-engineered from dreamina.capcut.com/ai-tool/generate network traffic (`/mweb/v1/aigc_draft/generate`, `extend.root_model`) and added to `MODEL_MAP` + `MODEL_DRAFT_VERSIONS` in `src/api/controllers/images.ts`:
+
+- `jimeng-5.0-pro` → `high_aes_general_v50p_large` (web UI cost: 10 credits/image at 1k)
+- `jimeng-gpt-image` → `dreamina_lib_img_20260423` (web UI cost: 2 credits/image; OpenAI GPT Image served through Dreamina)
+
+Verified working via the OpenAI-compatible endpoint with an international `sg-` token:
+
+```bash
+curl -X POST http://localhost:9010/v1/images/generations \
+  -H "Content-Type: application/json" -H "Authorization: Bearer sg-<sessionid>" \
+  -d '{"model":"jimeng-5.0-pro","prompt":"...","ratio":"16:9","resolution":"1k"}'
+```
+
+Also observed in the same traffic: the web AI-Agent's default video `model_key` is now `dreamina_seedance_40` (Seedance 4.0) - not yet mapped in this API.

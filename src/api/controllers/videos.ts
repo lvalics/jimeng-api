@@ -69,6 +69,19 @@ const INTERNATIONAL_SEEDANCE_BENEFIT_TYPE_MAP: Record<string, string> = {
   "seedance-2.0-fast": "seedance_20_fast_720p_output",
 };
 
+// 国际版 benefit_type 按分辨率变体（720p/1080p/4k），基于 720p 基础值替换
+// 注意：4K 仅 Seedance 2.0 Pro（Dreamina Seedance 2.0）支持，fast/mini 不支持（错误码 2060）
+function getInternationalSeedanceBenefitType(_model: string, resolution: string = "720p"): string {
+  const base = INTERNATIONAL_SEEDANCE_BENEFIT_TYPE_MAP[_model];
+  if (!base) return base;
+  const res = String(resolution || "720p").toLowerCase();
+  if (res === "4k" && !base.includes("_pro_")) {
+    throw new APIException(EX.API_REQUEST_FAILED, "4K 仅支持 seedance-2.0-pro（Dreamina Seedance 2.0）；fast/mini 模型不支持 4K，请改用 720p/1080p 或切换到 seedance-2.0-pro");
+  }
+  if (res === "720p") return base;
+  return base.replace("_720p_", `_${res}_`);
+}
+
 // 判断是否为 Seedance 模型
 export function isSeedanceModel(model: string): boolean {
   return model.startsWith("seedance-") || model.startsWith("jimeng-video-seedance-");
@@ -168,6 +181,7 @@ const VIDEO_RESOLUTION_OPTIONS: {
     "3:4": { width: 480, height: 640 },
     "16:9": { width: 854, height: 480 },
     "9:16": { width: 480, height: 854 },
+    "21:9": { width: 1120, height: 480 },
   },
   "720p": {
     "1:1": { width: 720, height: 720 },
@@ -175,6 +189,7 @@ const VIDEO_RESOLUTION_OPTIONS: {
     "3:4": { width: 720, height: 960 },
     "16:9": { width: 1280, height: 720 },
     "9:16": { width: 720, height: 1280 },
+    "21:9": { width: 1680, height: 720 },
   },
   "1080p": {
     "1:1": { width: 1080, height: 1080 },
@@ -182,6 +197,15 @@ const VIDEO_RESOLUTION_OPTIONS: {
     "3:4": { width: 1080, height: 1440 },
     "16:9": { width: 1920, height: 1080 },
     "9:16": { width: 1080, height: 1920 },
+    "21:9": { width: 2520, height: 1080 },
+  },
+  "4k": {
+    "1:1": { width: 2160, height: 2160 },
+    "4:3": { width: 2880, height: 2160 },
+    "3:4": { width: 2160, height: 2880 },
+    "16:9": { width: 3840, height: 2160 },
+    "9:16": { width: 2160, height: 3840 },
+    "21:9": { width: 5040, height: 2160 },
   },
 };
 
@@ -864,7 +888,8 @@ async function uploadMediaForVideo(
   const timestamp = now.toISOString().replace(/[:\-]/g, '').replace(/\.\d{3}Z$/, 'Z');
   const randomStr = Math.random().toString(36).substring(2, 12);
 
-  const vodHost = "https://vod.bytedanceapi.com";
+  // 区域感知：国际区使用 capcutapi 的 VOD 镜像（与 imagex-normal-sg 同模式），CN 用 bytedanceapi
+  const vodHost = ri.isCN ? "https://vod.bytedanceapi.com" : "https://vod-normal-sg.capcutapi.com";
   const applyUrl = `${vodHost}/?Action=ApplyUploadInner&Version=2020-11-19&SpaceName=${spaceName}&FileType=video&IsInner=1&FileSize=${fileSize}&s=${randomStr}`;
 
   const requestHeaders: Record<string, string> = {
@@ -2158,6 +2183,9 @@ function parseOmniPrompt(prompt: string, materialRegistry: Map<string, any>): an
     if (entry.type === "video" && entry.videoResult?.vid) {
       return { vid: entry.videoResult.vid };
     }
+    if (entry.type === "audio" && entry.audioResult?.vid) {
+      return { vid: entry.audioResult.vid };
+    }
     return { material_idx: entry.idx };
   };
 
@@ -2199,10 +2227,12 @@ function parseOmniPrompt(prompt: string, materialRegistry: Map<string, any>): an
 function collectInternationalMaterialFields(filesMap: Record<string, any[]>, body: any) {
   const imageFields: string[] = [];
   const videoFields: string[] = [];
+  const audioFields: string[] = [];
 
   for (const fieldName of Object.keys(filesMap || {})) {
     if (fieldName === "image_file" || fieldName.startsWith("image_file_")) imageFields.push(fieldName);
     if (fieldName === "video_file" || fieldName.startsWith("video_file_")) videoFields.push(fieldName);
+    if (fieldName === "audio_file" || fieldName.startsWith("audio_file_")) audioFields.push(fieldName);
   }
 
   for (let i = 1; i <= 9; i++) {
@@ -2213,10 +2243,15 @@ function collectInternationalMaterialFields(filesMap: Record<string, any[]>, bod
     const fieldName = `video_file_${i}`;
     if (typeof body?.[fieldName] === "string" && body[fieldName].startsWith("http") && !videoFields.includes(fieldName)) videoFields.push(fieldName);
   }
+  for (let i = 1; i <= 3; i++) {
+    const fieldName = `audio_file_${i}`;
+    if (typeof body?.[fieldName] === "string" && body[fieldName].startsWith("http") && !audioFields.includes(fieldName)) audioFields.push(fieldName);
+  }
   if (typeof body?.image_file === "string" && body.image_file.startsWith("http") && !imageFields.includes("image_file")) imageFields.push("image_file");
   if (typeof body?.video_file === "string" && body.video_file.startsWith("http") && !videoFields.includes("video_file")) videoFields.push("video_file");
+  if (typeof body?.audio_file === "string" && body.audio_file.startsWith("http") && !audioFields.includes("audio_file")) audioFields.push("audio_file");
 
-  return { imageFields, videoFields };
+  return { imageFields, videoFields, audioFields };
 }
 
 async function uploadInternationalImageUrl(imageUrl: string, refreshToken: string, regionInfo: import("./core.ts").RegionInfo): Promise<string> {
@@ -2437,6 +2472,7 @@ export async function generateInternationalSeedanceVideo(
               video_mode: 2,
               fps: 24,
               duration_ms: actualDuration * 1000,
+              resolution: resolution,
               idip_meta_list: [],
               unified_edit_input: {
                 type: "",
@@ -2477,13 +2513,13 @@ export async function generateInternationalSeedanceVideo(
       root_model: model,
       workspace_id: 0,
       m_video_commerce_info: {
-        benefit_type: INTERNATIONAL_SEEDANCE_BENEFIT_TYPE_MAP[_model],
+        benefit_type: getInternationalSeedanceBenefitType(_model, resolution),
         resource_id: "generate_video",
         resource_id_type: "str",
         resource_sub_type: "aigc",
       },
       m_video_commerce_info_list: [{
-        benefit_type: INTERNATIONAL_SEEDANCE_BENEFIT_TYPE_MAP[_model],
+        benefit_type: getInternationalSeedanceBenefitType(_model, resolution),
         resource_id: "generate_video",
         resource_id_type: "str",
         resource_sub_type: "aigc",
@@ -2567,14 +2603,15 @@ async function _generateInternationalSeedanceVideoWithHistoryId(
   const materialRegistry: Map<string, any> = new Map();
   const promptHasExplicitRefs = /@(?:[A-Za-z_][A-Za-z0-9_]*|(?:图|image)?\d+)/.test(prompt || "");
   let materialIdx = 0;
-  const canonicalKeys = new Set<string>(["image_file", "video_file"]);
+  const canonicalKeys = new Set<string>(["image_file", "video_file", "audio_file"]);
   for (let i = 1; i <= 9; i++) canonicalKeys.add(`image_file_${i}`);
   for (let i = 1; i <= 3; i++) canonicalKeys.add(`video_file_${i}`);
+  for (let i = 1; i <= 3; i++) canonicalKeys.add(`audio_file_${i}`);
   const registerAlias = (name: string, entry: any) => {
     if (name && !canonicalKeys.has(name) && !materialRegistry.has(name)) materialRegistry.set(name, entry);
   };
 
-  const { imageFields, videoFields } = collectInternationalMaterialFields(filesMap, body);
+  const { imageFields, videoFields, audioFields } = collectInternationalMaterialFields(filesMap, body);
   for (const fieldName of imageFields) {
     const imageFile = filesMap?.[fieldName]?.[0];
     const imageUrl = body?.[fieldName];
@@ -2607,15 +2644,34 @@ async function _generateInternationalSeedanceVideoWithHistoryId(
     if (videoFile?.originalFilename) registerAlias(videoFile.originalFilename, entry);
   }
 
+  for (const fieldName of audioFields) {
+    const audioFile = filesMap?.[fieldName]?.[0];
+    const audioUrl = body?.[fieldName];
+    let vodResult: any;
+    if (audioFile) {
+      vodResult = await uploadMediaForVideo(fs.readFileSync(audioFile.filepath), "audio", refreshToken, audioFile.originalFilename, regionInfo);
+    } else {
+      const response = await proxyFetch(audioUrl);
+      if (!response.ok) throw new Error(`下载音频失败: ${response.status}`);
+      vodResult = await uploadMediaForVideo(Buffer.from(await response.arrayBuffer()), "audio", refreshToken, undefined, regionInfo);
+    }
+    const entry = { idx: materialIdx++, type: "audio", fieldName, audioResult: { vid: vodResult.vid, duration: vodResult.duration || 0 } };
+    materialRegistry.set(fieldName, entry);
+    if (audioFile?.originalFilename) registerAlias(audioFile.originalFilename, entry);
+  }
+
   const orderedEntries = getCanonicalMaterialEntries(materialRegistry);
   const materialList = orderedEntries.map((entry) => {
     const base = { type: "", id: util.uuid() };
     if (entry.type === "image") {
       return { ...base, material_type: "image", image_info: { type: "image", id: util.uuid(), source_from: "upload", platform_type: 1, name: "", image_uri: entry.imageUri, aigc_image: { type: "", id: util.uuid() }, width: entry.imageWidth || 0, height: entry.imageHeight || 0, format: "", uri: entry.imageUri } };
     }
+    if (entry.type === "audio") {
+      return { ...base, material_type: "audio", audio_info: { type: "audio", id: util.uuid(), source_from: "upload", vid: entry.audioResult.vid, duration: entry.audioResult.duration || 0, name: "" } };
+    }
     return { ...base, material_type: "video", video_info: { type: "video", id: util.uuid(), source_from: "upload", name: "", vid: entry.videoResult.vid, fps: entry.videoResult.fps, width: entry.videoResult.width, height: entry.videoResult.height, duration: entry.videoResult.duration } };
   });
-  const materialTypes = orderedEntries.map(e => e.type === "image" ? 1 : 2);
+  const materialTypes = orderedEntries.map(e => e.type === "image" ? 1 : (e.type === "audio" ? 3 : 2));
 
   const meta_list = parseOmniPrompt(prompt || "", materialRegistry);
   if (!promptHasExplicitRefs && meta_list.every((item) => item.meta_type === "text")) {
@@ -2623,7 +2679,7 @@ async function _generateInternationalSeedanceVideoWithHistoryId(
       meta_list.unshift({
         meta_type: entry.type,
         text: "",
-        material_ref: entry.type === "image" ? { uri: entry.imageUri } : { vid: entry.videoResult?.vid },
+        material_ref: entry.type === "image" ? { uri: entry.imageUri } : (entry.type === "audio" ? { vid: entry.audioResult?.vid } : { vid: entry.videoResult?.vid }),
       });
     }
   }
@@ -2634,12 +2690,12 @@ async function _generateInternationalSeedanceVideoWithHistoryId(
 
   const draftContent = JSON.stringify({
     type: "draft", id: util.uuid(), min_version: "3.3.9", min_features: ["AIGC_Video_UnifiedEdit"], is_from_tsn: true, version: "3.3.12", main_component_id: componentId,
-    component_list: [{ type: "video_base_component", id: componentId, min_version: "1.0.0", aigc_mode: "workbench", metadata: { type: "", id: util.uuid(), created_platform: 3, created_platform_version: "", created_time_in_ms: String(Date.now()), created_did: "" }, generate_type: "gen_video", abilities: { type: "", id: util.uuid(), gen_video: { type: "", id: util.uuid(), text_to_video_params: { type: "", id: util.uuid(), video_gen_inputs: [{ type: "", id: util.uuid(), min_version: "3.3.9", prompt: "", video_mode: 2, fps: 24, duration_ms: actualDuration * 1000, idip_meta_list: [], unified_edit_input: { type: "", id: util.uuid(), material_list: materialList, meta_list } }], video_aspect_ratio: ratio, seed, model_req_key: model, priority: 0 }, video_task_extra: metricsExtra } }, process_type: 1 }],
+    component_list: [{ type: "video_base_component", id: componentId, min_version: "1.0.0", aigc_mode: "workbench", metadata: { type: "", id: util.uuid(), created_platform: 3, created_platform_version: "", created_time_in_ms: String(Date.now()), created_did: "" }, generate_type: "gen_video", abilities: { type: "", id: util.uuid(), gen_video: { type: "", id: util.uuid(), text_to_video_params: { type: "", id: util.uuid(), video_gen_inputs: [{ type: "", id: util.uuid(), min_version: "3.3.9", prompt: "", video_mode: 2, fps: 24, duration_ms: actualDuration * 1000, resolution: resolution, idip_meta_list: [], unified_edit_input: { type: "", id: util.uuid(), material_list: materialList, meta_list } }], video_aspect_ratio: ratio, seed, model_req_key: model, priority: 0 }, video_task_extra: metricsExtra } }, process_type: 1 }],
   });
 
   const generateBody = {
     submit_id: submitId,
-    extend: { root_model: model, workspace_id: 0, m_video_commerce_info: { benefit_type: INTERNATIONAL_SEEDANCE_BENEFIT_TYPE_MAP[_model], resource_id: "generate_video", resource_id_type: "str", resource_sub_type: "aigc" }, m_video_commerce_info_list: [{ benefit_type: INTERNATIONAL_SEEDANCE_BENEFIT_TYPE_MAP[_model], resource_id: "generate_video", resource_id_type: "str", resource_sub_type: "aigc" }] },
+    extend: { root_model: model, workspace_id: 0, m_video_commerce_info: { benefit_type: getInternationalSeedanceBenefitType(_model, resolution), resource_id: "generate_video", resource_id_type: "str", resource_sub_type: "aigc" }, m_video_commerce_info_list: [{ benefit_type: getInternationalSeedanceBenefitType(_model, resolution), resource_id: "generate_video", resource_id_type: "str", resource_sub_type: "aigc" }] },
     metrics_extra: metricsExtra,
     draft_content: draftContent,
     http_common_info: { aid: assistantId },
