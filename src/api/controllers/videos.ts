@@ -60,6 +60,9 @@ const INTERNATIONAL_SEEDANCE_MODEL_MAP: Record<string, string> = {
   "seedance-2.0-pro": "dreamina_seedance_40_pro",
   "jimeng-video-seedance-2.0-fast": "dreamina_seedance_40",
   "seedance-2.0-fast": "dreamina_seedance_40",
+  // Seedance 2.5（model_req_key 取自 Dreamina 网页端模型配置）
+  "jimeng-video-seedance-2.5": "dreamina_seedance_45_pro",
+  "seedance-2.5": "dreamina_seedance_45_pro",
 };
 
 const INTERNATIONAL_SEEDANCE_BENEFIT_TYPE_MAP: Record<string, string> = {
@@ -67,7 +70,29 @@ const INTERNATIONAL_SEEDANCE_BENEFIT_TYPE_MAP: Record<string, string> = {
   "seedance-2.0-pro": "seedance_20_pro_720p_output",
   "jimeng-video-seedance-2.0-fast": "seedance_20_fast_720p_output",
   "seedance-2.0-fast": "seedance_20_fast_720p_output",
+  // Seedance 2.5：网页端 resolution 枚举仅 480p / 720p
+  "jimeng-video-seedance-2.5": "seedance_25_720p_output",
+  "seedance-2.5": "seedance_25_720p_output",
 };
+
+// Seedance 2.5：fps 固定 24，frames 96-720 步长 24（即 4-30s），分辨率仅 480p/720p
+export function isSeedance25Model(model: string): boolean {
+  return model === "seedance-2.5" || model === "jimeng-video-seedance-2.5";
+}
+
+const SEEDANCE_25_RESOLUTIONS = ["480p", "720p"];
+const SEEDANCE_25_MAX_DURATION = 30;
+
+// 解析国际版 benefit_type：2.5 按分辨率切换 480p/720p，其余模型保持原值
+function resolveInternationalBenefitType(_model: string, resolution: string = "720p"): string {
+  const base = resolveInternationalBenefitType(_model, resolution);
+  if (!base || !isSeedance25Model(_model)) return base;
+  const res = String(resolution || "720p").toLowerCase();
+  if (!SEEDANCE_25_RESOLUTIONS.includes(res)) {
+    throw new APIException(EX.API_REQUEST_FAILED, `Seedance 2.5 仅支持 ${SEEDANCE_25_RESOLUTIONS.join("/")}；更高分辨率请使用 seedance-2.0-pro`);
+  }
+  return res === "720p" ? base : base.replace("_720p_", `_${res}_`);
+}
 
 // 判断是否为 Seedance 模型
 export function isSeedanceModel(model: string): boolean {
@@ -2261,7 +2286,7 @@ export async function generateInternationalSeedanceVideo(
   if (regionInfo.isCN) throw new APIException(EX.API_REQUEST_FAILED, "国际 Seedance 接口仅接受国际 token（hk-/jp-/sg-/al-/az-/bh-/ca-/cl-/de-/gb-/gy-/iq-/it-/jo-/kg-/om-/pk-/sa-/se-/tr-/tz-/ve-）");
   if (regionInfo.isUS) throw new APIException(EX.API_REQUEST_FAILED, "US token 暂不支持国际 Seedance 2.0 / 2.0-fast");
 
-  const actualDuration = Math.max(4, Math.min(15, duration));
+  const actualDuration = Math.max(4, Math.min(isSeedance25Model(_model) ? SEEDANCE_25_MAX_DURATION : 15, duration));
   const { width, height } = resolveVideoResolution(resolution, ratio);
   const model = INTERNATIONAL_SEEDANCE_MODEL_MAP[_model];
   const assistantId = getAssistantId(regionInfo);
@@ -2477,13 +2502,13 @@ export async function generateInternationalSeedanceVideo(
       root_model: model,
       workspace_id: 0,
       m_video_commerce_info: {
-        benefit_type: INTERNATIONAL_SEEDANCE_BENEFIT_TYPE_MAP[_model],
+        benefit_type: resolveInternationalBenefitType(_model, resolution),
         resource_id: "generate_video",
         resource_id_type: "str",
         resource_sub_type: "aigc",
       },
       m_video_commerce_info_list: [{
-        benefit_type: INTERNATIONAL_SEEDANCE_BENEFIT_TYPE_MAP[_model],
+        benefit_type: resolveInternationalBenefitType(_model, resolution),
         resource_id: "generate_video",
         resource_id_type: "str",
         resource_sub_type: "aigc",
@@ -2547,7 +2572,7 @@ async function _generateInternationalSeedanceVideoWithHistoryId(
   if (regionInfo.isCN) throw new APIException(EX.API_REQUEST_FAILED, "国际 Seedance 接口仅接受国际 token");
   if (regionInfo.isUS) throw new APIException(EX.API_REQUEST_FAILED, "US token 暂不支持国际 Seedance 2.0 / 2.0-fast");
 
-  const actualDuration = Math.max(4, Math.min(15, duration));
+  const actualDuration = Math.max(4, Math.min(isSeedance25Model(_model) ? SEEDANCE_25_MAX_DURATION : 15, duration));
   const { width, height } = resolveVideoResolution(resolution, ratio);
   const model = INTERNATIONAL_SEEDANCE_MODEL_MAP[_model];
   const assistantId = getAssistantId(regionInfo);
@@ -2639,7 +2664,7 @@ async function _generateInternationalSeedanceVideoWithHistoryId(
 
   const generateBody = {
     submit_id: submitId,
-    extend: { root_model: model, workspace_id: 0, m_video_commerce_info: { benefit_type: INTERNATIONAL_SEEDANCE_BENEFIT_TYPE_MAP[_model], resource_id: "generate_video", resource_id_type: "str", resource_sub_type: "aigc" }, m_video_commerce_info_list: [{ benefit_type: INTERNATIONAL_SEEDANCE_BENEFIT_TYPE_MAP[_model], resource_id: "generate_video", resource_id_type: "str", resource_sub_type: "aigc" }] },
+    extend: { root_model: model, workspace_id: 0, m_video_commerce_info: { benefit_type: resolveInternationalBenefitType(_model, resolution), resource_id: "generate_video", resource_id_type: "str", resource_sub_type: "aigc" }, m_video_commerce_info_list: [{ benefit_type: resolveInternationalBenefitType(_model, resolution), resource_id: "generate_video", resource_id_type: "str", resource_sub_type: "aigc" }] },
     metrics_extra: metricsExtra,
     draft_content: draftContent,
     http_common_info: { aid: assistantId },

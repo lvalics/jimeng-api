@@ -136,7 +136,7 @@ export default {
         '/international/generations': async (request: Request) => {
             const contentType = request.headers['content-type'] || '';
             const isMultiPart = contentType.startsWith('multipart/form-data');
-            const allowedModels = ['seedance-2.0-fast', 'seedance-2.0-pro', 'jimeng-video-seedance-2.0-fast', 'jimeng-video-seedance-2.0'];
+            const allowedModels = ['seedance-2.0-fast', 'seedance-2.0-pro', 'jimeng-video-seedance-2.0-fast', 'jimeng-video-seedance-2.0', 'seedance-2.5', 'jimeng-video-seedance-2.5'];
             const hasKeyedUrlFields = Object.keys(request.body || {}).some(key => (
                 key === 'image_file' || key === 'video_file' || key.startsWith('image_file_') || key.startsWith('video_file_')
             ) && _.isString(request.body[key]));
@@ -152,7 +152,10 @@ export default {
                 .validate('body.duration', v => {
                     if (_.isUndefined(v)) return true;
                     const num = isMultiPart && typeof v === 'string' ? parseInt(v) : v;
-                    return _.isFinite(num) && Number.isInteger(Number(num)) && num >= 4 && num <= 15;
+                    // Seedance 2.5 支持到 30s，其余模型 4-15s
+                    const model = request.body?.model;
+                    const maxDuration = (model === 'seedance-2.5' || model === 'jimeng-video-seedance-2.5') ? 30 : 15;
+                    return _.isFinite(num) && Number.isInteger(Number(num)) && num >= 4 && num <= maxDuration;
                 })
                 .validate('body.file_paths', v => _.isUndefined(v) || _.isArray(v))
                 .validate('body.filePaths', v => _.isUndefined(v) || _.isArray(v))
@@ -210,7 +213,7 @@ export default {
         '/international/generations/async': async (request: Request) => {
             const contentType = request.headers['content-type'] || '';
             const isMultiPart = contentType.startsWith('multipart/form-data');
-            const allowedModels = ['seedance-2.0-fast', 'seedance-2.0-pro', 'jimeng-video-seedance-2.0-fast', 'jimeng-video-seedance-2.0'];
+            const allowedModels = ['seedance-2.0-fast', 'seedance-2.0-pro', 'jimeng-video-seedance-2.0-fast', 'jimeng-video-seedance-2.0', 'seedance-2.5', 'jimeng-video-seedance-2.5'];
             const hasKeyedUrlFields = Object.keys(request.body || {}).some(key => (
                 key === 'image_file' || key === 'video_file' || key.startsWith('image_file_') || key.startsWith('video_file_')
             ) && _.isString(request.body[key]));
@@ -226,7 +229,10 @@ export default {
                 .validate('body.duration', v => {
                     if (_.isUndefined(v)) return true;
                     const num = isMultiPart && typeof v === 'string' ? parseInt(v) : v;
-                    return _.isFinite(num) && Number.isInteger(Number(num)) && num >= 4 && num <= 15;
+                    // Seedance 2.5 支持到 30s，其余模型 4-15s
+                    const model = request.body?.model;
+                    const maxDuration = (model === 'seedance-2.5' || model === 'jimeng-video-seedance-2.5') ? 30 : 15;
+                    return _.isFinite(num) && Number.isInteger(Number(num)) && num >= 4 && num <= maxDuration;
                 })
                 .validate('body.file_paths', v => _.isUndefined(v) || _.isArray(v))
                 .validate('body.filePaths', v => _.isUndefined(v) || _.isArray(v))
