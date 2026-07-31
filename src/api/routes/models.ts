@@ -144,6 +144,18 @@ export default {
                         "object": "model",
                         "owned_by": "jimeng-free-api",
                         "description": "Seedance 2.0-fast 快速多图智能视频生成模型（jimeng-video-seedance-2.0-fast 的别名，向后兼容）"
+                    },
+                    {
+                        "id": "seedance-2.5",
+                        "object": "model",
+                        "owned_by": "jimeng-free-api",
+                        "description": "Dreamina Seedance 2.5（国际版，model_req_key dreamina_seedance_45_pro）；分辨率仅 480p/720p，时长 4-30s，fps 24；4K 请改用 seedance-2.0-pro"
+                    },
+                    {
+                        "id": "jimeng-video-seedance-2.5",
+                        "object": "model",
+                        "owned_by": "jimeng-free-api",
+                        "description": "Dreamina Seedance 2.5（seedance-2.5 的别名）"
                     }
                 ]
             };

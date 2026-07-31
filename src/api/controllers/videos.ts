@@ -28,6 +28,9 @@ const MODEL_DRAFT_VERSIONS: { [key: string]: string } = {
   // Seedance 2.0-fast 模型（v1.9.3 新增）
   "jimeng-video-seedance-2.0-fast": "3.3.9",
   "seedance-2.0-fast": "3.3.9",
+  // Seedance 2.5（版本串未在网页端配置中暴露，沿用 3.3.9，如被拒再抓包修正）
+  "jimeng-video-seedance-2.5": "3.3.9",
+  "seedance-2.5": "3.3.9",
 };
 
 const MODEL_MAP = {
@@ -43,6 +46,9 @@ const MODEL_MAP = {
   // Seedance 2.0-fast 快速生成模型（v1.9.3 新增，内部模型为 dreamina_seedance_40）
   "jimeng-video-seedance-2.0-fast": "dreamina_seedance_40",
   "seedance-2.0-fast": "dreamina_seedance_40",
+  // Seedance 2.5
+  "jimeng-video-seedance-2.5": "dreamina_seedance_45_pro",
+  "seedance-2.5": "dreamina_seedance_45_pro",
 };
 
 // Seedance 模型的 benefit_type 映射
@@ -60,6 +66,9 @@ const INTERNATIONAL_SEEDANCE_MODEL_MAP: Record<string, string> = {
   "seedance-2.0-pro": "dreamina_seedance_40_pro",
   "jimeng-video-seedance-2.0-fast": "dreamina_seedance_40",
   "seedance-2.0-fast": "dreamina_seedance_40",
+  // Seedance 2.5（2026-07-31 新增，model_req_key 取自 Dreamina 网页端 SSR 配置）
+  "jimeng-video-seedance-2.5": "dreamina_seedance_45_pro",
+  "seedance-2.5": "dreamina_seedance_45_pro",
 };
 
 const INTERNATIONAL_SEEDANCE_BENEFIT_TYPE_MAP: Record<string, string> = {
@@ -67,7 +76,18 @@ const INTERNATIONAL_SEEDANCE_BENEFIT_TYPE_MAP: Record<string, string> = {
   "seedance-2.0-pro": "seedance_20_pro_720p_output",
   "jimeng-video-seedance-2.0-fast": "seedance_20_fast_720p_output",
   "seedance-2.0-fast": "seedance_20_fast_720p_output",
+  // Seedance 2.5：仅 480p / 720p（网页端 resolution 枚举只有这两个）
+  "jimeng-video-seedance-2.5": "seedance_25_720p_output",
+  "seedance-2.5": "seedance_25_720p_output",
 };
+
+// Seedance 2.5：分辨率仅 480p/720p，时长 4-30s（fps 固定 24，frames 96-720 步长 24）
+export function isSeedance25Model(model: string): boolean {
+  return model === "seedance-2.5" || model === "jimeng-video-seedance-2.5";
+}
+
+const SEEDANCE_25_RESOLUTIONS = ["480p", "720p"];
+export const SEEDANCE_25_MAX_DURATION = 30;
 
 // 国际版 benefit_type 按分辨率变体（720p/1080p/4k），基于 720p 基础值替换
 // 注意：4K 仅 Seedance 2.0 Pro（Dreamina Seedance 2.0）支持，fast/mini 不支持（错误码 2060）
@@ -75,6 +95,9 @@ function getInternationalSeedanceBenefitType(_model: string, resolution: string 
   const base = INTERNATIONAL_SEEDANCE_BENEFIT_TYPE_MAP[_model];
   if (!base) return base;
   const res = String(resolution || "720p").toLowerCase();
+  if (isSeedance25Model(_model) && !SEEDANCE_25_RESOLUTIONS.includes(res)) {
+    throw new APIException(EX.API_REQUEST_FAILED, `Seedance 2.5 仅支持 ${SEEDANCE_25_RESOLUTIONS.join("/")}；4K/1080p 请使用 seedance-2.0-pro`);
+  }
   if (res === "4k" && !base.includes("_pro_")) {
     throw new APIException(EX.API_REQUEST_FAILED, "4K 仅支持 seedance-2.0-pro（Dreamina Seedance 2.0）；fast/mini 模型不支持 4K，请改用 720p/1080p 或切换到 seedance-2.0-pro");
   }
@@ -2296,7 +2319,7 @@ export async function generateInternationalSeedanceVideo(
   if (regionInfo.isCN) throw new APIException(EX.API_REQUEST_FAILED, "国际 Seedance 接口仅接受国际 token（hk-/jp-/sg-/al-/az-/bh-/ca-/cl-/de-/gb-/gy-/iq-/it-/jo-/kg-/om-/pk-/sa-/se-/tr-/tz-/ve-）");
   if (regionInfo.isUS) throw new APIException(EX.API_REQUEST_FAILED, "US token 暂不支持国际 Seedance 2.0 / 2.0-fast");
 
-  const actualDuration = Math.max(4, Math.min(15, duration));
+  const actualDuration = Math.max(4, Math.min(isSeedance25Model(_model) ? SEEDANCE_25_MAX_DURATION : 15, duration));
   const { width, height } = resolveVideoResolution(resolution, ratio);
   const model = INTERNATIONAL_SEEDANCE_MODEL_MAP[_model];
   const assistantId = getAssistantId(regionInfo);
@@ -2583,7 +2606,7 @@ async function _generateInternationalSeedanceVideoWithHistoryId(
   if (regionInfo.isCN) throw new APIException(EX.API_REQUEST_FAILED, "国际 Seedance 接口仅接受国际 token");
   if (regionInfo.isUS) throw new APIException(EX.API_REQUEST_FAILED, "US token 暂不支持国际 Seedance 2.0 / 2.0-fast");
 
-  const actualDuration = Math.max(4, Math.min(15, duration));
+  const actualDuration = Math.max(4, Math.min(isSeedance25Model(_model) ? SEEDANCE_25_MAX_DURATION : 15, duration));
   const { width, height } = resolveVideoResolution(resolution, ratio);
   const model = INTERNATIONAL_SEEDANCE_MODEL_MAP[_model];
   const assistantId = getAssistantId(regionInfo);
